@@ -1,649 +1,708 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { readHistory, writeHistory } from './history';
+import { useReplySpeech } from './useReplySpeech';
+import { useSpeechRecognition } from './useSpeechRecognition';
 
-const STORAGE_KEY = 'kawandengar_history_v1';
-
-const QUICK_PHRASES = [
+const themes = ['Obsidian', 'Gelap', 'Terang'];
+const phrases = [
   'Tolong bicara lebih pelan',
   'Boleh ketik saja?',
   'Mohon diulangi ya',
   'Terima kasih banyak',
   'Saya pakai teks bantuan',
 ];
-
-const THEMES = {
-  contrast: {
-    id: 'contrast',
-    label: 'Kontras',
-    bg: 'bg-[#090909]',
-    surface: 'bg-[#141414]',
-    border: 'border-[#FFE600]/35',
-    text: 'text-[#FFE600]',
-    subtext: 'text-[#FFE600]/70',
-    primaryBtn: 'bg-[#FFE600] text-[#090909] hover:bg-[#ffed4a]',
-    secondaryBtn: 'bg-[#1C1C1C] text-[#FFE600] border border-[#FFE600]/45 hover:bg-[#262626]',
-    activeMic: 'bg-[#FF3B30] text-white ring-4 ring-[#FF3B30]/40',
-    chip: 'bg-[#1A1A1A] text-[#FFE600] border border-[#FFE600]/40 hover:bg-[#FFE600] hover:text-[#090909]',
-    badgeListening: 'bg-[#FF3B30]/20 text-[#FF6B63] border border-[#FF3B30]/50',
-    badgeIdle: 'bg-[#1A1A1A] text-[#FFE600]/80 border border-[#FFE600]/30',
-  },
-  dark: {
-    id: 'dark',
-    label: 'Gelap',
-    bg: 'bg-[#0D1117]',
-    surface: 'bg-[#161B22]',
-    border: 'border-white/15',
-    text: 'text-[#F0F6FC]',
-    subtext: 'text-[#8B949E]',
-    primaryBtn: 'bg-[#F0F6FC] text-[#0D1117] hover:bg-white',
-    secondaryBtn: 'bg-[#21262D] text-[#F0F6FC] border border-white/15 hover:bg-[#30363D]',
-    activeMic: 'bg-[#EF4444] text-white ring-4 ring-[#EF4444]/35',
-    chip: 'bg-[#21262D] text-[#F0F6FC] border border-white/15 hover:bg-[#30363D]',
-    badgeListening: 'bg-[#EF4444]/15 text-[#FCA5A5] border border-[#EF4444]/40',
-    badgeIdle: 'bg-[#21262D] text-[#8B949E] border border-white/10',
-  },
-  light: {
-    id: 'light',
-    label: 'Terang',
-    bg: 'bg-[#F8F9FA]',
-    surface: 'bg-white',
-    border: 'border-black/15',
-    text: 'text-[#111827]',
-    subtext: 'text-[#4B5563]',
-    primaryBtn: 'bg-[#111827] text-white hover:bg-black',
-    secondaryBtn: 'bg-white text-[#111827] border border-black/20 hover:bg-gray-100',
-    activeMic: 'bg-[#DC2626] text-white ring-4 ring-[#DC2626]/30',
-    chip: 'bg-white text-[#111827] border border-black/20 hover:bg-gray-100',
-    badgeListening: 'bg-[#FEE2E2] text-[#B91C1C] border border-[#EF4444]/40',
-    badgeIdle: 'bg-gray-100 text-[#4B5563] border border-black/10',
-  },
+const dateFormat = new Intl.DateTimeFormat('id-ID', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+const paths = {
+  mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6',
+  reply:
+    'M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.8-3.7A8.5 8.5 0 1 1 21 11.5ZM8 11.5h.01m4 0h.01m4 0h.01',
+  moon: 'M20.7 14.3A8.7 8.7 0 0 1 9.7 3.3 8.8 8.8 0 1 0 20.7 14.3Z',
+  sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19',
+  appearance: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 3v18m0-3a6 6 0 0 0 0-12',
+  history: 'M3 12a9 9 0 1 0 2.7-6.4L3 8m0-5v5h5m4-1v5l3 2',
+  copy: 'M9 8h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM4 16H3V5a2 2 0 0 1 2-2h11v2',
+  save: 'M6 4h12v17l-6-4-6 4z',
+  trash: 'M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7',
+  stop: 'M6 6h12v12H6z',
+  down: 'M12 4v16m-6-6 6 6 6-6',
+  rotate: 'M4 11a8 8 0 1 1 3 7m-3-7V5m0 6h6',
+  close: 'm6 6 12 12M18 6 6 18',
+  volume: 'M3 9v6h4l5 4V5L7 9H3Zm13 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12',
+  lock: 'M6 10h12v10H6zm2 0V7a4 4 0 0 1 8 0v3m-4 4v2',
+  warning: 'm12 3 10 17H2L12 3Zm0 6v4m0 3h.01',
+  check: 'm5 12 4 4L19 6',
 };
 
-const THEME_ORDER = ['contrast', 'dark', 'light'];
-
-function getSpeechRecognition() {
-  if (typeof window === 'undefined') return null;
-  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
-}
-
-function vibrate(pattern = 40) {
-  if (typeof navigator !== 'undefined' && navigator.vibrate) {
-    navigator.vibrate(pattern);
-  }
-}
-
-export default function App() {
-  const [themeKey, setThemeKey] = useState('contrast');
-  const [fontSize, setFontSize] = useState(30);
-  const [isListening, setIsListening] = useState(false);
-  const [finalText, setFinalText] = useState('');
-  const [interimText, setInterimText] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
-  const [toast, setToast] = useState('');
-
-  // Reply overlay state
-  const [showReply, setShowReply] = useState(false);
-  const [replyText, setReplyText] = useState('');
-  const [isFlipped, setIsFlipped] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
-
-  // History drawer state
-  const [showHistory, setShowHistory] = useState(false);
-  const [history, setHistory] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const recognitionRef = useRef(null);
-  const shouldListenRef = useRef(false);
-  const captionEndRef = useRef(null);
-
-  const theme = THEMES[themeKey];
-  const speechSupported = Boolean(getSpeechRecognition());
-
-  // Persist history
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [history]);
-
-  // Auto scroll caption box
-  useEffect(() => {
-    captionEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [finalText, interimText]);
-
-  // Auto clear toast
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(''), 2200);
-    return () => clearTimeout(t);
-  }, [toast]);
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      shouldListenRef.current = false;
-      recognitionRef.current?.stop();
-      if (typeof window !== 'undefined' && window.speechSynthesis) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, []);
-
-  const showNotice = (msg) => setToast(msg);
-
-  const startListening = () => {
-    const SpeechRecognition = getSpeechRecognition();
-    if (!SpeechRecognition) {
-      setErrorMsg(
-        'Browser ini belum mendukung transkripsi suara langsung. Gunakan Google Chrome di Android atau Desktop untuk hasil terbaik.'
-      );
-      return;
-    }
-
-    setErrorMsg('');
-    shouldListenRef.current = true;
-
-    const recognition = new SpeechRecognition();
-    recognition.lang = 'id-ID';
-    recognition.continuous = true;
-    recognition.interimResults = true;
-
-    recognition.onstart = () => {
-      setIsListening(true);
-    };
-
-    recognition.onresult = (event) => {
-      let interim = '';
-      let addedFinal = '';
-
-      for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        const transcript = event.results[i][0].transcript;
-        if (event.results[i].isFinal) {
-          addedFinal += transcript.trim() + ' ';
-        } else {
-          interim += transcript;
-        }
-      }
-
-      if (addedFinal) {
-        setFinalText((prev) => (prev ? `${prev.trim()} ${addedFinal.trim()}` : addedFinal.trim()));
-      }
-      setInterimText(interim);
-    };
-
-    recognition.onerror = (event) => {
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-        setErrorMsg('Izin mikrofon ditolak. Aktifkan izin mikrofon di pengaturan browser lalu coba lagi.');
-        shouldListenRef.current = false;
-        setIsListening(false);
-      } else if (event.error === 'network') {
-        setErrorMsg('Koneksi internet dibutuhkan oleh browser untuk mengenali suara.');
-      } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
-        setErrorMsg(`Terjadi kendala suara (${event.error}). Coba ketuk Mulai lagi.`);
-      }
-    };
-
-    recognition.onend = () => {
-      setInterimText('');
-      // Chrome stops recognition periodically; restart smoothly if user didn't tap Stop
-      if (shouldListenRef.current) {
-        try {
-          recognition.start();
-        } catch {
-          setIsListening(false);
-        }
-      } else {
-        setIsListening(false);
-      }
-    };
-
-    recognitionRef.current = recognition;
-    try {
-      recognition.start();
-      vibrate(40);
-    } catch {
-      setErrorMsg('Gagal menyalakan mikrofon. Pastikan tab lain tidak sedang mengunci mikrofon.');
-    }
-  };
-
-  const stopListening = () => {
-    shouldListenRef.current = false;
-    setIsListening(false);
-    setInterimText('');
-    recognitionRef.current?.stop();
-    vibrate([25, 30, 25]);
-  };
-
-  const toggleListening = () => {
-    if (isListening) {
-      stopListening();
-    } else {
-      startListening();
-    }
-  };
-
-  const cycleTheme = () => {
-    const nextIdx = (THEME_ORDER.indexOf(themeKey) + 1) % THEME_ORDER.length;
-    setThemeKey(THEME_ORDER[nextIdx]);
-    vibrate(20);
-  };
-
-  const adjustFont = (delta) => {
-    setFontSize((prev) => Math.min(48, Math.max(20, prev + delta)));
-  };
-
-  const handleSaveTranscript = () => {
-    const clean = `${finalText} ${interimText}`.trim();
-    if (!clean) {
-      showNotice('Belum ada teks untuk disimpan');
-      return;
-    }
-
-    const entry = {
-      id: Date.now().toString(),
-      text: clean,
-      timestamp: new Date().toLocaleString('id-ID', {
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    };
-
-    setHistory((prev) => [entry, ...prev]);
-    vibrate(35);
-    showNotice('Transkrip disimpan di perangkat');
-  };
-
-  const handleCopyText = async (text) => {
-    if (!text.trim()) return;
-    try {
-      await navigator.clipboard.writeText(text.trim());
-      showNotice('Teks berhasil disalin');
-    } catch {
-      showNotice('Gagal menyalin teks');
-    }
-  };
-
-  const handleClearCurrent = () => {
-    setFinalText('');
-    setInterimText('');
-    showNotice('Layar dibersihkan');
-  };
-
-  const handleSpeak = (textToSpeak) => {
-    const clean = textToSpeak.trim();
-    if (!clean) return;
-    if (typeof window === 'undefined' || !window.speechSynthesis) {
-      showNotice('Fitur baca suara tidak didukung di browser ini');
-      return;
-    }
-
-    window.speechSynthesis.cancel();
-    if (isSpeaking) {
-      setIsSpeaking(false);
-      return;
-    }
-
-    const utterance = new SpeechSynthesisUtterance(clean);
-    utterance.lang = 'id-ID';
-    utterance.rate = 0.92;
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
-
-    setIsSpeaking(true);
-    vibrate(30);
-    window.speechSynthesis.speak(utterance);
-  };
-
-  const deleteHistoryItem = (id) => {
-    setHistory((prev) => prev.filter((item) => item.id !== id));
-  };
-
-  const hasContent = Boolean(finalText || interimText);
-
+function Icon({ name, size = 20 }) {
   return (
-    <div className={`min-h-dvh flex flex-col transition-colors duration-200 ${theme.bg} ${theme.text}`}>
-      {/* Header */}
-      <header className={`sticky top-0 z-10 flex items-center justify-between gap-2 px-4 py-3 border-b ${theme.surface} ${theme.border}`}>
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span
-            aria-hidden="true"
-            className={`inline-block w-3 h-3 rounded-full shrink-0 ${
-              isListening ? 'bg-[#FF3B30] animate-ping' : 'bg-current opacity-50'
-            }`}
-          />
-          <h1 className="font-bold text-lg tracking-tight truncate">KawanDengar</h1>
-        </div>
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
 
-        <div className="flex items-center gap-1.5 shrink-0">
+const baseButton =
+  'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:bg-(--disabled-bg) disabled:text-(--disabled-ink)';
+const quiet = `${baseButton} border border-(--line) bg-(--card) text-(--ink) enabled:hover:bg-(--raised) aria-pressed:bg-(--raised) aria-pressed:border-(--line-strong)`;
+const pillButton = `${quiet} rounded-full!`;
+const primarySurface = `${baseButton} border border-white/20 text-white [box-shadow:var(--edge)] enabled:hover:brightness-110 disabled:border-(--line) disabled:[background-image:none]`;
+const primary = `${primarySurface} enabled:[background-image:var(--accent-gradient)]`;
+const glass =
+  'border border-(--line) bg-(--card) [box-shadow:var(--edge),var(--elevation)] backdrop-blur-[28px] backdrop-saturate-[1.4]';
+const panel = 'rounded-[24px] border border-(--line) bg-(--card) [box-shadow:var(--edge)]';
+const idleDot = 'bg-(--idle-dot)';
+const activeDot = 'bg-(--recording) motion-safe:animate-[signal_1.8s_ease-out_infinite]';
+
+function Header({ theme, cycle, active, size, setSize, count, open }) {
+  const themeIcon = { Obsidian: 'appearance', Gelap: 'moon', Terang: 'sun' };
+  return (
+    <header
+      className={`${glass} flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-[18px] p-1.5 pl-3 sm:gap-x-4 sm:p-2 sm:pl-4`}
+    >
+      <h1 className="flex min-h-11 items-center gap-2 text-[15px] font-semibold tracking-[-0.025em] sm:gap-2.5 sm:text-[17px]">
+        <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${active ? activeDot : idleDot}`} />{' '}
+        KawanDengar
+      </h1>
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2" role="group" aria-label="Pengaturan tampilan">
+        <div
+          role="group"
+          aria-label="Ukuran teks"
+          className="flex divide-x divide-(--line) rounded-xl border border-(--line) bg-(--well)"
+        >
           <button
             type="button"
-            onClick={() => adjustFont(-4)}
-            aria-label="Perkecil ukuran teks"
-            className={`min-w-[44px] min-h-[44px] rounded-xl font-bold text-sm transition ${theme.secondaryBtn}`}
+            className={`${baseButton} rounded-r-none px-2 enabled:hover:bg-(--raised)`}
+            disabled={size <= 20}
+            aria-label={`Perkecil teks, saat ini ${size} piksel`}
+            onClick={() => setSize(size - 2)}
           >
             A-
           </button>
           <button
             type="button"
-            onClick={() => adjustFont(4)}
-            aria-label="Perbesar ukuran teks"
-            className={`min-w-[44px] min-h-[44px] rounded-xl font-bold text-sm transition ${theme.secondaryBtn}`}
+            className={`${baseButton} rounded-l-none px-2 enabled:hover:bg-(--raised)`}
+            disabled={size >= 48}
+            aria-label={`Perbesar teks, saat ini ${size} piksel`}
+            onClick={() => setSize(size + 2)}
           >
             A+
           </button>
-          <button
-            type="button"
-            onClick={cycleTheme}
-            aria-label="Ganti tema kontras"
-            className={`min-h-[44px] px-3 rounded-xl font-semibold text-xs transition ${theme.secondaryBtn}`}
-          >
-            {theme.label}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowHistory(true)}
-            aria-label="Buka riwayat transkrip"
-            className={`min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center relative transition ${theme.secondaryBtn}`}
-          >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            {history.length > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#FF3B30] text-white text-[10px] font-bold flex items-center justify-center">
-                {history.length}
-              </span>
-            )}
-          </button>
         </div>
-      </header>
-
-      {/* Status Row */}
-      <div className="px-4 pt-3 flex items-center justify-between gap-2">
-        <div
-          role="status"
-          aria-live="polite"
-          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide ${
-            isListening ? theme.badgeListening : theme.badgeIdle
-          }`}
+        <button
+          type="button"
+          className={`${quiet} px-2.5`}
+          onClick={cycle}
+          title={`Tema: ${theme}`}
+          aria-label={`Tema: ${theme}. Ketuk untuk mengganti tema.`}
         >
+          <Icon name={themeIcon[theme]} size={18} />
+          <span aria-hidden="true" className="hidden sm:inline">
+            {theme}
+          </span>
+        </button>
+        <button
+          type="button"
+          className={`${quiet} gap-1.5 px-2.5`}
+          onClick={open}
+          aria-haspopup="dialog"
+          aria-label={`Riwayat tersimpan, ${count} transkrip`}
+          title="Riwayat tersimpan"
+        >
+          <Icon name="history" size={18} />
           <span
-            className={`w-2 h-2 rounded-full ${
-              isListening ? 'bg-[#FF3B30] animate-pulse' : 'bg-current opacity-60'
-            }`}
-          />
-          {isListening ? 'Sedang mendengarkan (ID)' : 'Siap mendengarkan'}
-        </div>
-
-        {hasContent && (
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => handleCopyText(`${finalText} ${interimText}`)}
-              className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold ${theme.secondaryBtn}`}
-            >
-              Salin
-            </button>
-            <button
-              type="button"
-              onClick={handleSaveTranscript}
-              className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold ${theme.secondaryBtn}`}
-            >
-              Simpan
-            </button>
-            <button
-              type="button"
-              onClick={handleClearCurrent}
-              className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold ${theme.secondaryBtn}`}
-            >
-              Hapus
-            </button>
-          </div>
-        )}
+            aria-hidden="true"
+            className="min-w-[19px] rounded-full bg-(--accent) px-1 text-center text-xs leading-[19px] font-semibold text-white"
+          >
+            {count > 99 ? '99+' : count}
+          </span>
+        </button>
       </div>
+    </header>
+  );
+}
 
-      {/* Error or Unsupported Warning */}
-      {(errorMsg || !speechSupported) && (
-        <div className="mx-4 mt-3 p-3.5 rounded-xl bg-[#FF3B30]/15 border border-[#FF3B30]/50 text-sm leading-snug">
-          {errorMsg ||
-            'Browser ini belum mendukung Web Speech API. Buka di Google Chrome (Android / Desktop) agar Live Caption Bahasa Indonesia berjalan lancar.'}
-        </div>
-      )}
+function CaptionPanel({ finalText, interim, size, active }) {
+  const scroller = useRef(null);
+  const follow = useRef(true);
+  const [away, setAway] = useState(false);
+  const hasText = Boolean(finalText || interim);
 
-      {/* Caption Display */}
-      <main className="flex-1 overflow-y-auto px-4 py-5">
-        {!hasContent ? (
-          <div className="h-full min-h-[45vh] flex flex-col items-center justify-center text-center px-4">
-            <div className={`w-16 h-16 rounded-2xl border flex items-center justify-center mb-4 ${theme.surface} ${theme.border}`}>
-              <svg className="w-8 h-8 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
-              </svg>
-            </div>
-            <p className="text-xl font-bold mb-1.5">Ketuk &ldquo;Mulai&rdquo; untuk menangkap suara</p>
-            <p className={`text-sm max-w-xs leading-relaxed ${theme.subtext}`}>
-              Teks percakapan akan tampil besar secara langsung. Gunakan tombol Balas untuk menampilkan atau membacakan balasanmu ke lawan bicara.
+  function toBottom() {
+    const node = scroller.current;
+    if (node) {
+      node.scrollTo({
+        top: node.scrollHeight,
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      });
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (!hasText) {
+      follow.current = true;
+      setAway(false);
+    } else if (follow.current) {
+      toBottom();
+    }
+  }, [finalText, interim, size, hasText]);
+
+  return (
+    <section
+      aria-labelledby="caption-title"
+      className={`${glass} relative isolate flex min-h-[300px] flex-1 flex-col overflow-hidden rounded-[26px]`}
+    >
+      <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-(--line) px-5 sm:px-7">
+        <h2 id="caption-title" className="text-sm font-semibold">
+          Teks langsung
+        </h2>
+        <span
+          className="rounded-md border border-(--line) bg-(--well) px-2 py-1 text-xs leading-none font-semibold text-(--muted)"
+          title="Bahasa Indonesia"
+        >
+          ID
+        </span>
+      </div>
+      {hasText ? (
+        <div className="relative min-h-[230px] flex-1">
+          <div
+            ref={scroller}
+            tabIndex={0}
+            aria-label="Isi transkrip"
+            className="absolute inset-1 overflow-y-auto overscroll-contain rounded-xl p-5 focus-visible:outline-offset-[-3px] sm:p-9"
+            onWheel={(event) => {
+              if (event.deltaY < 0) {
+                follow.current = false;
+                setAway(true);
+              }
+            }}
+            onScroll={(event) => {
+              const el = event.currentTarget;
+              const atEnd = el.scrollHeight - el.clientHeight - el.scrollTop < 28;
+              if (atEnd || el.scrollTop < Number(el.dataset.top ?? 0)) {
+                follow.current = atEnd;
+                setAway(!atEnd);
+              }
+              el.dataset.top = String(el.scrollTop);
+            }}
+          >
+            <p
+              style={{ fontSize: size }}
+              className="leading-[1.5] font-medium whitespace-pre-wrap [overflow-wrap:anywhere]"
+            >
+              {finalText}
+              {finalText && interim ? ' ' : ''}
+              <span className="text-(--muted) italic">{interim}</span>
             </p>
           </div>
-        ) : (
-          <div
-            style={{ fontSize: `${fontSize}px` }}
-            className="leading-[1.35] font-semibold tracking-tight break-words max-w-3xl mx-auto pb-8"
-          >
-            {finalText && <span>{finalText} </span>}
-            {interimText && <span className="opacity-65 italic">{interimText}</span>}
-            <div ref={captionEndRef} />
-          </div>
-        )}
-      </main>
-
-      {/* Toast */}
-      {toast && (
-        <div
-          role="status"
-          className="fixed bottom-28 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-full text-sm font-bold shadow-lg bg-black text-white border border-white/25"
-        >
-          {toast}
-        </div>
-      )}
-
-      {/* Bottom Controls */}
-      <footer className={`sticky bottom-0 z-10 px-4 pt-3 pb-5 border-t ${theme.surface} ${theme.border}`}>
-        <div className="max-w-xl mx-auto grid grid-cols-5 gap-3">
-          <button
-            type="button"
-            onClick={toggleListening}
-            className={`col-span-3 min-h-[64px] rounded-2xl font-extrabold text-lg flex items-center justify-center gap-2.5 transition active:scale-[0.98] ${
-              isListening ? theme.activeMic : theme.primaryBtn
-            }`}
-          >
-            {isListening ? (
-              <>
-                <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
-                  <rect x="6" y="6" width="12" height="12" rx="2" />
-                </svg>
-                Stop
-              </>
-            ) : (
-              <>
-                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
-                </svg>
-                Mulai
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowReply(true)}
-            className={`col-span-2 min-h-[64px] rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition active:scale-[0.98] ${theme.secondaryBtn}`}
-          >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" />
-            </svg>
-            Balas
-          </button>
-        </div>
-      </footer>
-
-      {/* Reply Overlay (Two-way + 180° Flip + TTS) */}
-      {showReply && (
-        <div className={`fixed inset-0 z-40 flex flex-col ${theme.bg} ${theme.text}`}>
-          <div className={`flex items-center justify-between px-4 py-3 border-b ${theme.surface} ${theme.border}`}>
-            <h2 className="font-bold text-lg">Balas Cepat</h2>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setIsFlipped((prev) => !prev)}
-                className={`min-h-[44px] px-3 rounded-xl font-bold text-sm flex items-center gap-1.5 ${
-                  isFlipped ? theme.primaryBtn : theme.secondaryBtn
-                }`}
-              >
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 00-3.7-3.7 48.678 48.678 0 00-7.324 0 4.006 4.006 0 00-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3l-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 003.7 3.7 48.656 48.656 0 007.324 0 4.006 4.006 0 003.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3l-3 3" />
-                </svg>
-                Putar 180°
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowReply(false);
-                  setIsFlipped(false);
-                  window.speechSynthesis?.cancel();
-                  setIsSpeaking(false);
-                }}
-                className={`min-h-[44px] px-4 rounded-xl font-bold text-sm ${theme.secondaryBtn}`}
-              >
-                Tutup
-              </button>
-            </div>
-          </div>
-
-          <div className="flex-1 flex flex-col p-4 gap-4 overflow-y-auto">
-            <div
-              className={`flex-1 min-h-[200px] rounded-2xl border p-5 flex items-center justify-center text-center transition-transform duration-300 ${theme.surface} ${theme.border} ${
-                isFlipped ? 'rotate-180' : ''
-              }`}
+          {away && (
+            <button
+              type="button"
+              className={`${quiet} absolute right-4 bottom-3 bg-(--notice) shadow-lg`}
+              onClick={() => {
+                follow.current = true;
+                setAway(false);
+                toBottom();
+              }}
             >
-              <p className="text-3xl sm:text-5xl font-extrabold leading-tight break-words max-w-2xl">
-                {replyText.trim() || 'Ketik pesan atau pilih frasa cepat di bawah'}
-              </p>
-            </div>
-
-            <textarea
-              rows={2}
-              value={replyText}
-              onChange={(e) => setReplyText(e.target.value)}
-              placeholder="Ketik balasanmu di sini..."
-              className={`w-full rounded-2xl border p-4 text-lg font-medium focus:outline-none focus:ring-2 focus:ring-current ${theme.surface} ${theme.border} ${theme.text}`}
-            />
-
-            <div className="flex flex-wrap gap-2">
-              {QUICK_PHRASES.map((phrase) => (
-                <button
-                  key={phrase}
-                  type="button"
-                  onClick={() => setReplyText(phrase)}
-                  className={`min-h-[44px] px-3.5 rounded-full text-sm font-semibold transition ${theme.chip}`}
-                >
-                  {phrase}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5 pt-1 pb-2">
-              <button
-                type="button"
-                onClick={() => handleSpeak(replyText)}
-                disabled={!replyText.trim()}
-                className={`col-span-2 min-h-[56px] rounded-2xl font-extrabold text-base disabled:opacity-40 transition ${theme.primaryBtn}`}
-              >
-                {isSpeaking ? 'Stop Suara' : 'Bacain'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setReplyText('')}
-                className={`min-h-[56px] rounded-2xl font-bold text-base transition ${theme.secondaryBtn}`}
-              >
-                Kosongkan
-              </button>
-            </div>
-          </div>
+              <Icon name="down" size={16} /> Ke teks terbaru
+            </button>
+          )}
         </div>
-      )}
-
-      {/* History Drawer */}
-      {showHistory && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/60" onClick={() => setShowHistory(false)}>
-          <aside
-            className={`w-full max-w-md h-full flex flex-col border-l ${theme.bg} ${theme.border}`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className={`flex items-center justify-between px-4 py-3 border-b ${theme.surface} ${theme.border}`}>
-              <h2 className="font-bold text-lg">Riwayat Tersimpan</h2>
-              <button
-                type="button"
-                onClick={() => setShowHistory(false)}
-                className={`min-h-[44px] px-4 rounded-xl font-bold text-sm ${theme.secondaryBtn}`}
-              >
-                Tutup
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {history.length === 0 ? (
-                <p className={`text-sm text-center py-12 ${theme.subtext}`}>
-                  Belum ada percakapan tersimpan. Semua riwayat hanya disimpan lokal di perangkat ini.
-                </p>
-              ) : (
-                history.map((item) => (
-                  <div key={item.id} className={`rounded-2xl border p-4 space-y-3 ${theme.surface} ${theme.border}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-xs font-semibold ${theme.subtext}`}>{item.timestamp}</span>
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyText(item.text)}
-                          className={`px-2.5 min-h-[32px] rounded-lg text-xs font-semibold ${theme.secondaryBtn}`}
-                        >
-                          Salin
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteHistoryItem(item.id)}
-                          className={`px-2.5 min-h-[32px] rounded-lg text-xs font-semibold ${theme.secondaryBtn}`}
-                        >
-                          Hapus
-                        </button>
-                      </div>
-                    </div>
-                    <p className="text-base font-medium leading-relaxed break-words">{item.text}</p>
-                  </div>
-                ))
+      ) : (
+        <div className="grid flex-1 place-items-center p-6 sm:p-10">
+          <div className="max-w-[500px] text-center">
+            <div className="relative mx-auto mb-5 grid size-[68px] place-items-center rounded-full border border-(--line) bg-(--glass) [box-shadow:var(--edge)] sm:size-[76px]">
+              <Icon name="mic" size={28} />
+              {active && (
+                <span aria-hidden="true" className={`absolute top-3.5 right-3.5 size-2 rounded-full ${activeDot}`} />
               )}
             </div>
+            <h3 className="text-lg leading-snug font-semibold tracking-[-0.025em] sm:text-[22px]">
+              {active ? 'Mendengarkan percakapan…' : "Ketuk 'Mulai' untuk menangkap suara"}
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-(--muted) sm:text-[15px]">
+              Ucapan dalam Bahasa Indonesia akan muncul di sini.
+            </p>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
 
-            {history.length > 0 && (
-              <div className={`p-4 border-t ${theme.surface} ${theme.border}`}>
+function NoticeBox({ notice }) {
+  return (
+    <div aria-live="polite" aria-atomic="true" className="relative z-20">
+      {notice && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-(--line) bg-(--notice) px-3.5 py-3 text-sm font-medium [box-shadow:var(--edge),var(--elevation)]">
+          <Icon name={notice.error ? 'warning' : 'check'} size={18} />
+          <div className="min-w-0">
+            {notice.text}
+            {notice.selectable && (
+              <p
+                tabIndex={0}
+                className="mt-2 max-h-32 overflow-auto font-normal whitespace-pre-wrap [overflow-wrap:anywhere] select-text"
+              >
+                {notice.selectable}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Modal({ title, close, drawer, right, children }) {
+  const dialog = useRef(null);
+  const closeButton = useRef(null);
+
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    const previous = document.activeElement;
+    const overflow = document.body.style.overflow;
+    el?.showModal();
+    closeButton.current?.focus();
+    document.body.style.overflow = 'hidden';
+    return () => {
+      el?.close();
+      document.body.style.overflow = overflow;
+      if (previous instanceof HTMLElement) previous.focus();
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="surface-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      className={`fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none max-w-none overflow-y-auto overscroll-contain border-(--line) bg-(--modal) px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] text-(--ink) backdrop-blur-[28px] backdrop-saturate-[1.4] backdrop:bg-black/35 sm:px-6 ${
+        drawer
+          ? 'w-full border-l [box-shadow:var(--elevation)] sm:w-[440px] motion-safe:animate-[slide-in_.24s_ease-out]'
+          : 'w-full'
+      }`}
+    >
+      <div className={drawer ? '' : 'mx-auto max-w-[720px] sm:pt-6'}>
+        <header
+          className={`mb-4 flex flex-wrap items-center justify-between gap-2 ${
+            drawer ? 'border-b border-(--line) pb-4' : `${glass} rounded-[18px] p-2 pl-4`
+          }`}
+        >
+          <h2 id="surface-title" className="py-1 text-[19px] leading-tight font-semibold tracking-[-0.025em] sm:text-[21px]">
+            {title}
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {right}
+            <button ref={closeButton} type="button" className={quiet} onClick={close}>
+              <Icon name="close" size={17} /> Tutup
+            </button>
+          </div>
+        </header>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+function ReplyDialog({ draft, setDraft, close, synthesis, notice }) {
+  const [turned, setTurned] = useState(false);
+  return (
+    <Modal
+      title="Balas Cepat"
+      close={close}
+      right={
+        <button type="button" className={quiet} aria-pressed={turned} onClick={() => setTurned(!turned)}>
+          <Icon name="rotate" size={17} /> Putar 180°
+        </button>
+      }
+    >
+      <NoticeBox notice={notice} />
+      <section
+        aria-label="Pratinjau balasan"
+        className={`${glass} ${notice ? 'mt-3' : ''} ${
+          turned ? 'rotate-180' : ''
+        } grid min-h-[168px] place-items-center rounded-[26px] px-6 py-8 text-center transition-transform duration-300 sm:min-h-[232px] sm:p-10`}
+      >
+        <p
+          className={`${
+            draft.trim() ? 'text-(--ink) text-[clamp(1.4rem,5.5vw,2.5rem)] font-semibold' : 'text-base text-(--muted)'
+          } w-full leading-snug tracking-[-0.02em] whitespace-pre-wrap [overflow-wrap:anywhere]`}
+        >
+          {draft.trim() ? draft : 'Balasanmu akan tampil di sini.'}
+        </p>
+      </section>
+      <label htmlFor="reply-draft" className="mt-5 mb-2 block text-sm font-semibold">
+        Balasanmu
+      </label>
+      <textarea
+        id="reply-draft"
+        rows={3}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        placeholder="Ketik balasanmu di sini..."
+        className="block w-full resize-y rounded-[16px] border border-(--line) bg-(--card) px-4 py-3 text-base [box-shadow:var(--edge)] placeholder:text-(--muted)"
+      />
+      <p className="mt-5 mb-2 text-sm font-semibold">Pilih frasa cepat</p>
+      <div className="flex flex-wrap gap-2">
+        {phrases.map((phrase) => (
+          <button key={phrase} type="button" className={`${pillButton} px-3.5`} onClick={() => setDraft(phrase)}>
+            {phrase}
+          </button>
+        ))}
+      </div>
+      {!synthesis.supported && (
+        <p className="mt-3 text-sm text-(--muted)">
+          Pembacaan suara tidak tersedia di browser ini. Kamu tetap bisa menunjukkan teks balasan.
+        </p>
+      )}
+      <div className="mt-5 flex flex-wrap gap-2 border-t border-(--line) pt-4">
+        <button
+          type="button"
+          className={`${primary} min-h-12 flex-1 sm:flex-none sm:px-5`}
+          disabled={!synthesis.speaking && (!draft.trim() || !synthesis.supported)}
+          onClick={() => (synthesis.speaking ? synthesis.stop() : synthesis.speak(draft))}
+        >
+          <Icon name={synthesis.speaking ? 'stop' : 'volume'} size={18} />
+          {synthesis.speaking ? 'Stop Suara' : 'Bacain'}
+        </button>
+        <button
+          type="button"
+          className={`${quiet} min-h-12`}
+          disabled={!draft && !synthesis.speaking}
+          onClick={() => {
+            synthesis.stop();
+            setDraft('');
+          }}
+        >
+          <Icon name="trash" size={17} /> Kosongkan
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function HistoryDrawer({ records, close, copy, remove, removeAll, notice }) {
+  const [confirm, setConfirm] = useState(false);
+  const cancel = useRef(null);
+  const deleteAll = useRef(null);
+  const empty = useRef(null);
+
+  useEffect(() => {
+    if (confirm) cancel.current?.focus();
+  }, [confirm]);
+
+  return (
+    <Modal title="Riwayat Tersimpan" close={close} drawer>
+      {notice && (
+        <div className="mb-3">
+          <NoticeBox notice={notice} />
+        </div>
+      )}
+      <p className="mb-4 flex items-start gap-2 text-sm leading-relaxed text-(--muted)">
+        <Icon name="lock" size={18} /> Transkrip tersimpan hanya di browser pada perangkat ini.
+      </p>
+      {!records.length ? (
+        <div className={`${panel} p-6 text-center`}>
+          <span className="mx-auto mb-3 grid size-12 place-items-center rounded-full border border-(--line) bg-(--glass)">
+            <Icon name="history" />
+          </span>
+          <h3 ref={empty} tabIndex={-1} className="text-base font-semibold">
+            Belum ada riwayat
+          </h3>
+          <p className="mt-1 text-sm text-(--muted)">Ketuk “Simpan” saat teks percakapan muncul.</p>
+        </div>
+      ) : (
+        <>
+          <ul className="space-y-3">
+            {records.map((record) => (
+              <li key={record.id} className={`${panel} p-4`}>
+                <time dateTime={record.createdAt} className="text-sm font-medium text-(--muted)">
+                  {dateFormat.format(new Date(record.createdAt))}
+                </time>
+                <p className="my-3 text-base leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {record.text}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={quiet} onClick={() => copy(record.text)}>
+                    <Icon name="copy" size={16} /> Salin
+                  </button>
+                  <button
+                    type="button"
+                    className={quiet}
+                    onClick={(event) => {
+                      const row = event.currentTarget.closest('li');
+                      const target =
+                        (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector('button') ??
+                        deleteAll.current;
+                      remove(record.id);
+                      requestAnimationFrame(() => {
+                        if (target instanceof HTMLElement && target.isConnected) target.focus();
+                        else empty.current?.focus();
+                      });
+                    }}
+                  >
+                    <Icon name="trash" size={16} /> Hapus
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4">
+            {confirm ? (
+              <div className={`${panel} p-4`}>
+                <p className="mb-3 text-sm font-bold">
+                  Hapus semua transkrip? Tindakan ini tidak bisa dibatalkan.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    ref={cancel}
+                    type="button"
+                    className={quiet}
+                    onClick={() => {
+                      setConfirm(false);
+                      requestAnimationFrame(() => deleteAll.current?.focus());
+                    }}
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    className={primary}
+                    onClick={() => {
+                      if (removeAll()) {
+                        setConfirm(false);
+                        requestAnimationFrame(() => empty.current?.focus());
+                      }
+                    }}
+                  >
+                    Ya, hapus semua
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button ref={deleteAll} type="button" className={`${quiet} w-full`} onClick={() => setConfirm(true)}>
+                <Icon name="trash" size={17} /> Hapus Semua Riwayat
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+export default function App() {
+  const [theme, setTheme] = useState('Obsidian');
+  const [size, setSize] = useState(30);
+  const [surface, setSurface] = useState(null);
+  const [draft, setDraft] = useState('');
+  const [historyState, setHistoryState] = useState(readHistory);
+  const [notice, setNotice] = useState(null);
+  const noticeTimer = useRef(undefined);
+  const speech = useSpeechRecognition();
+  const synthesis = useReplySpeech(speech.pauseForReply, speech.resumeAfterReply, () =>
+    announce('Balasan tidak bisa dibacakan. Coba lagi atau tunjukkan teksnya.', true)
+  );
+  const visibleText = [speech.finalText, speech.interim].filter(Boolean).join(' ').trim();
+  const active = speech.phase === 'listening';
+  const status = {
+    idle: 'Siap mendengarkan',
+    starting: 'Menyiapkan mikrofon…',
+    listening: 'Sedang mendengarkan (ID)',
+    stopping: 'Menghentikan mikrofon…',
+    paused: 'Mikrofon dijeda sementara',
+  }[speech.phase];
+
+  function announce(text, error = false, selectable) {
+    window.clearTimeout(noticeTimer.current);
+    setNotice({ text, error, selectable });
+    if (!selectable) noticeTimer.current = window.setTimeout(() => setNotice(null), error ? 6500 : 3200);
+  }
+
+  function open(next) {
+    window.clearTimeout(noticeTimer.current);
+    setNotice(null);
+    setSurface(next);
+    if (next === 'history' && historyState.failed) {
+      announce('Riwayat sebelumnya tidak bisa dibaca dari penyimpanan browser.', true);
+    }
+  }
+
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      announce('Teks berhasil disalin.');
+    } catch {
+      announce('Tidak bisa menyalin otomatis. Pilih teks berikut untuk menyalinnya.', true, text);
+    }
+  }
+
+  function persist(records, success) {
+    if (!writeHistory(records)) {
+      announce('Perubahan tidak tersimpan. Periksa penyimpanan browser.', true);
+      return false;
+    }
+    setHistoryState({ records, failed: false });
+    announce(success);
+    return true;
+  }
+
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
+
+  return (
+    <div
+      data-theme={theme}
+      className="min-h-dvh bg-(--page) text-(--ink) [background-image:var(--ambient)] [color-scheme:var(--scheme)]"
+    >
+      <div className="mx-auto flex min-h-dvh max-w-[1120px] flex-col gap-3 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:gap-4 sm:px-8 sm:pt-[max(1.5rem,env(safe-area-inset-top))] sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <Header
+          theme={theme}
+          cycle={() => setTheme(themes[(themes.indexOf(theme) + 1) % themes.length])}
+          active={active}
+          size={size}
+          setSize={setSize}
+          count={historyState.records.length}
+          open={() => open('history')}
+        />
+        <main className="flex flex-1 flex-col gap-3 sm:gap-4">
+          <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
+            <p
+              aria-live="polite"
+              aria-atomic="true"
+              className="inline-flex min-h-9 items-center gap-2 rounded-full border border-(--line) bg-(--card) px-3 py-1 text-sm font-medium [box-shadow:var(--edge)] backdrop-blur-[28px]"
+            >
+              <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${active ? activeDot : idleDot}`} />
+              {status}
+            </p>
+            {visibleText && (
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" className={pillButton} onClick={() => void copy(visibleText)}>
+                  <Icon name="copy" size={16} /> Salin
+                </button>
                 <button
                   type="button"
-                  onClick={() => setHistory([])}
-                  className={`w-full min-h-[48px] rounded-xl font-bold text-sm ${theme.secondaryBtn}`}
+                  className={pillButton}
+                  onClick={() =>
+                    persist(
+                      [
+                        {
+                          id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+                          text: visibleText,
+                          createdAt: new Date().toISOString(),
+                        },
+                        ...historyState.records,
+                      ],
+                      'Transkrip disimpan di perangkat ini.'
+                    )
+                  }
                 >
-                  Hapus Semua Riwayat
+                  <Icon name="save" size={16} /> Simpan
+                </button>
+                <button
+                  type="button"
+                  className={pillButton}
+                  onClick={() => {
+                    speech.clear();
+                    announce('Teks percakapan dihapus dari layar.');
+                  }}
+                >
+                  <Icon name="trash" size={16} /> Hapus
                 </button>
               </div>
             )}
-          </aside>
-        </div>
+          </div>
+          {speech.warning && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-2xl border border-(--warning-line) bg-(--warning) px-3.5 py-3 text-sm leading-relaxed font-semibold"
+            >
+              <Icon name="warning" size={19} />
+              {speech.warning}
+            </div>
+          )}
+          <CaptionPanel finalText={speech.finalText} interim={speech.interim} size={size} active={active} />
+          <div className="relative mx-auto w-full max-w-[416px]">
+            <div className="absolute inset-x-0 bottom-full mb-2">
+              <NoticeBox notice={surface ? null : notice} />
+            </div>
+            <div
+              aria-label="Kontrol percakapan"
+              role="group"
+              className={`${glass} grid grid-cols-[1.18fr_1fr] gap-2 rounded-[24px] p-2`}
+            >
+              <button
+                type="button"
+                disabled={!speech.supported}
+                onClick={speech.toggle}
+                className={`${
+                  speech.requested
+                    ? `${primarySurface} enabled:[background-image:var(--stop-gradient)]`
+                    : primary
+                } min-h-14 rounded-[16px]! text-base! sm:min-h-[60px]`}
+              >
+                <Icon name={speech.requested ? 'stop' : 'mic'} size={19} />
+                <span>{speech.requested ? 'Stop' : 'Mulai'}</span>
+              </button>
+              <button
+                type="button"
+                className={`${quiet} min-h-14 rounded-[16px]! text-base! [box-shadow:var(--edge)] sm:min-h-[60px]`}
+                onClick={() => open('reply')}
+                aria-haspopup="dialog"
+              >
+                <Icon name="reply" size={19} />
+                <span>Balas</span>
+              </button>
+            </div>
+          </div>
+        </main>
+        <footer className="mx-auto flex max-w-full items-start gap-2 text-sm leading-snug text-(--muted)">
+          <Icon name="lock" size={15} />
+          <p>Riwayat disimpan di perangkat ini. Pengenalan suara mungkin memerlukan internet.</p>
+        </footer>
+      </div>
+      {surface === 'reply' && (
+        <ReplyDialog
+          draft={draft}
+          setDraft={setDraft}
+          notice={notice}
+          synthesis={synthesis}
+          close={() => {
+            synthesis.stop();
+            open(null);
+          }}
+        />
+      )}
+      {surface === 'history' && (
+        <HistoryDrawer
+          records={historyState.records}
+          notice={notice}
+          close={() => open(null)}
+          copy={(text) => void copy(text)}
+          remove={(id) => {
+            persist(
+              historyState.records.filter((item) => item.id !== id),
+              'Transkrip dihapus dari riwayat.'
+            );
+          }}
+          removeAll={() => persist([], 'Semua riwayat dihapus.')}
+        />
       )}
     </div>
   );

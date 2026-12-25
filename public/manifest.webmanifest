@@ -1,11 +1,17 @@
 {
-  "name": "KawanDengar — Teks Bantu Dua Arah",
+  "id": "./",
+  "name": "KawanDengar",
   "short_name": "KawanDengar",
-  "description": "Transkripsi suara langsung kontras tinggi dan balasan cepat untuk obrolan tatap muka.",
-  "start_url": "/",
+  "description": "Teks percakapan langsung dan balasan cepat dalam Bahasa Indonesia.",
+  "lang": "id",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#090909",
-  "theme_color": "#090909",
-  "lang": "id-ID",
-  "icons": []
+  "background_color": "#07070a",
+  "theme_color": "#07070a",
+  "icons": [
+    { "src": "./icons/kawandengar-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/kawandengar-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/kawandengar-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }

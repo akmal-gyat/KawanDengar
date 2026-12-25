@@ -1,15 +1,102 @@
-@import "tailwindcss";
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+}
+
+@keyframes signal {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(225 29 72 / 25%); }
+  55% { box-shadow: 0 0 0 4px rgb(225 29 72 / 0%); }
+}
+
+@keyframes slide-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
 
 @layer base {
-  html,
-  body {
-    margin: 0;
-    padding: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    -webkit-tap-highlight-color: transparent;
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  button {
-    cursor: pointer;
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid var(--focus, currentColor);
+    outline-offset: 2px;
+  }
+
+  [data-theme] {
+    --scheme: dark;
+    --page: #07070a;
+    --ambient: radial-gradient(ellipse 780px 580px at 4% 0%, rgb(76 29 149 / 18%), transparent 77%), radial-gradient(ellipse 650px 500px at 100% 100%, rgb(46 16 101 / 14%), transparent 80%);
+    --card: rgb(255 255 255 / 5%);
+    --glass: rgb(255 255 255 / 7%);
+    --raised: rgb(255 255 255 / 10%);
+    --well: rgb(0 0 0 / 16%);
+    --modal: rgb(14 11 20 / 86%);
+    --notice: #25212d;
+    --ink: #fff;
+    --muted: rgb(255 255 255 / 72%);
+    --disabled-bg: rgb(255 255 255 / 6%);
+    --disabled-ink: rgb(255 255 255 / 40%);
+    --line: rgb(255 255 255 / 12%);
+    --line-strong: rgb(255 255 255 / 20%);
+    --edge: inset 0 1px 0 rgb(255 255 255 / 12%);
+    --elevation: 0 16px 40px rgb(0 0 0 / 45%);
+    --accent: #5b21b6;
+    --accent-gradient: linear-gradient(180deg, #6d28d9, #5b21b6);
+    --stop-gradient: linear-gradient(180deg, #e11d48, #be123c);
+    --recording: #fb7185;
+    --idle-dot: #a8a2b2;
+    --focus: #d6bcff;
+    --warning: #301820;
+    --warning-line: #804354;
+  }
+
+  [data-theme='Gelap'] {
+    --page: #111215;
+    --ambient: none;
+    --card: #202125;
+    --glass: #24252a;
+    --raised: #35363c;
+    --well: #191a1e;
+    --modal: rgb(25 26 30 / 93%);
+    --notice: #303137;
+  }
+
+  [data-theme='Terang'] {
+    --scheme: light;
+    --page: #efedf3;
+    --ambient: none;
+    --card: rgb(255 255 255 / 75%);
+    --glass: rgb(255 255 255 / 83%);
+    --raised: #e9e3f0;
+    --well: #eeeaf2;
+    --modal: rgb(248 245 251 / 93%);
+    --notice: #fff;
+    --ink: #191421;
+    --muted: #504658;
+    --disabled-bg: #e5e0e9;
+    --disabled-ink: #635b6b;
+    --line: rgb(36 23 50 / 22%);
+    --line-strong: rgb(36 23 50 / 28%);
+    --edge: inset 0 1px 0 rgb(255 255 255 / 90%);
+    --elevation: 0 16px 40px rgb(31 19 45 / 11%);
+    --recording: #be123c;
+    --idle-dot: #6b6074;
+    --focus: #5b21b6;
+    --warning: #fbe8ee;
+    --warning-line: #a55a71;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
