@@ -1,0 +1,11 @@
+{
+  "name": "KawanDengar — Teks Bantu Dua Arah",
+  "short_name": "KawanDengar",
+  "description": "Transkripsi suara langsung kontras tinggi dan balasan cepat untuk obrolan tatap muka.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090909",
+  "theme_color": "#090909",
+  "lang": "id-ID",
+  "icons": []
+}
